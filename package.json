@@ -1,0 +1,43 @@
+{
+  "name": "safe-fetch-worker",
+  "version": "1.0.0",
+  "description": "SSRF-safe fetch helper for Cloudflare Workers: DNS-over-HTTPS A/AAAA checks, redirect re-validation, and IP-literal encoding blocks.",
+  "type": "module",
+  "main": "src/index.js",
+  "types": "src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    }
+  },
+  "files": [
+    "src",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "ssrf",
+    "cloudflare",
+    "workers",
+    "fetch",
+    "security",
+    "dns-over-https"
+  ],
+  "author": "Sepxo Labs <hello@sepxolabs.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SepxoLabs/safe-fetch-worker.git"
+  },
+  "bugs": {
+    "url": "https://github.com/SepxoLabs/safe-fetch-worker/issues"
+  },
+  "homepage": "https://github.com/SepxoLabs/safe-fetch-worker#readme",
+  "engines": {
+    "node": ">=18"
+  }
+}
