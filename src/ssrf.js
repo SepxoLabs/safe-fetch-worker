@@ -1,9 +1,6 @@
 // SSRF guard for Cloudflare Workers (no node:dns).
 //
-// Design notes, informed by a scan of ssrf-guard-js, vercel-labs/guarded-fetch,
-// davidwkeith/safe-fetch, and public write-ups on Worker-side SSRF: those libraries
-// are mostly allowlist-oriented, or they skip DNS on Workers. This helper keeps a
-// small purpose-built guard instead:
+// Design:
 //   1. The WHATWG URL parser normalises decimal, octal, hex, and short IPv4 literals
 //      plus IPv6 forms. We classify the *normalised* host, not the raw string.
 //   2. Resolve both A and AAAA via DNS-over-HTTPS and fail closed if *any* answer is

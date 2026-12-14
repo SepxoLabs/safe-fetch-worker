@@ -3,6 +3,48 @@ import { assertSafeUrl, SsrfError, DnsError } from './ssrf.js';
 
 export const DEFAULT_USER_AGENT = 'safe-fetch-worker/1.0 (+https://github.com/SepxoLabs/safe-fetch-worker)';
 
+// Headers that must never follow a redirect to a different host (or an
+// https -> http downgrade). Compared case-insensitively.
+export const SENSITIVE_HEADERS = new Set([
+  'authorization',
+  'cookie',
+  'cookie2',
+  'proxy-authorization',
+  'x-api-key',
+  'api-key',
+  'x-auth-token',
+  'x-access-token',
+  'x-session-token',
+]);
+
+function normalizeHeaders(userAgent, headers) {
+  const out = {
+    'user-agent': userAgent,
+    accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5',
+  };
+  const entries = headers instanceof Headers
+    ? [...headers.entries()]
+    : Array.isArray(headers)
+      ? headers
+      : Object.entries(headers || {});
+  for (const [name, value] of entries) {
+    if (value !== undefined && value !== null) out[String(name).toLowerCase()] = value;
+  }
+  return out;
+}
+
+function stripSensitiveHeaders(headers) {
+  const out = {};
+  for (const [name, value] of Object.entries(headers)) {
+    if (!SENSITIVE_HEADERS.has(name)) out[name] = value;
+  }
+  return out;
+}
+
+function sameHost(a, b) {
+  return a.hostname.toLowerCase().replace(/\.+$/, '') === b.hostname.toLowerCase().replace(/\.+$/, '');
+}
+
 export class FetchFailure extends Error {
   // kind: 'timeout' | 'network' | 'dns_nxdomain' | 'dns_nodata' | 'dns_error' | 'redirect_limit' | 'blocked_redirect' | 'bad_redirect'
   constructor(kind, detail) {
@@ -36,6 +78,7 @@ export async function guardedFetch(startUrl, opts = {}) {
     userAgent = DEFAULT_USER_AGENT,
   } = opts;
   let url = startUrl;
+  let currentHeaders = normalizeHeaders(userAgent, headers);
   const chain = [url.href];
   for (let hop = 0; ; hop++) {
     try {
@@ -56,7 +99,7 @@ export async function guardedFetch(startUrl, opts = {}) {
         method,
         redirect: 'manual',
         signal,
-        headers: { 'user-agent': userAgent, accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', ...headers },
+        headers: currentHeaders,
       });
     } catch (e) {
       throw new FetchFailure(classify(e), String(e && e.message ? e.message : e).slice(0, 120));
@@ -71,6 +114,11 @@ export async function guardedFetch(startUrl, opts = {}) {
         next = new URL(loc, url);
       } catch {
         throw new FetchFailure('bad_redirect', 'location');
+      }
+      // Never forward credentials to a different host, or over a downgrade
+      // from https to http. Once stripped they stay stripped for later hops.
+      if (!sameHost(url, next) || (url.protocol === 'https:' && next.protocol === 'http:')) {
+        currentHeaders = stripSensitiveHeaders(currentHeaders);
       }
       url = next;
       chain.push(url.href);

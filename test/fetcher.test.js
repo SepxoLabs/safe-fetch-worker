@@ -110,3 +110,58 @@ test('readCapped honours a charset hint and a meta charset tag', async () => {
   const hinted = await readCapped(new Response('hello'), 4096, 'utf-8');
   assert.equal(hinted.text, 'hello');
 });
+
+test('cross-host redirect strips sensitive headers and keeps the rest', async () => {
+  const seen = {};
+  const fetchImpl = router({
+    'https://a.example.com/': (init) => {
+      seen.first = init.headers;
+      return new Response(null, { status: 302, headers: { location: 'https://b.example.com/target' } });
+    },
+    'https://b.example.com/target': (init) => {
+      seen.second = init.headers;
+      return new Response('ok');
+    },
+  }, { 'a.example.com': ['93.184.216.34'], 'b.example.com': ['93.184.216.34'] });
+  const result = await guardedFetch(new URL('https://a.example.com/'), {
+    fetchImpl,
+    headers: {
+      Authorization: 'Bearer secret-value',
+      Cookie: 'session=abc',
+      'Proxy-Authorization': 'Basic xyz',
+      'X-Api-Key': 'key-123',
+      'x-custom': 'keep-me',
+    },
+  });
+  assert.equal(result.finalUrl.href, 'https://b.example.com/target');
+  assert.equal(seen.first.authorization, 'Bearer secret-value');
+  assert.equal(seen.second.authorization, undefined);
+  assert.equal(seen.second.cookie, undefined);
+  assert.equal(seen.second['proxy-authorization'], undefined);
+  assert.equal(seen.second['x-api-key'], undefined);
+  assert.equal(seen.second['x-custom'], 'keep-me');
+  assert.equal(seen.second['user-agent'], DEFAULT_USER_AGENT);
+});
+
+test('same-host redirect keeps sensitive headers; https downgrade strips them', async () => {
+  const seen = {};
+  const fetchImpl = router({
+    'https://a.example.com/': () => new Response(null, { status: 302, headers: { location: '/next' } }),
+    'https://a.example.com/next': (init) => {
+      seen.sameHost = init.headers;
+      return new Response(null, { status: 302, headers: { location: 'http://a.example.com/plain' } });
+    },
+    'http://a.example.com/plain': (init) => {
+      seen.downgrade = init.headers;
+      return new Response('ok');
+    },
+  }, { 'a.example.com': ['93.184.216.34'] });
+  await guardedFetch(new URL('https://a.example.com/'), {
+    fetchImpl,
+    headers: { authorization: 'Bearer secret-value', cookie: 'session=abc' },
+  });
+  assert.equal(seen.sameHost.authorization, 'Bearer secret-value');
+  assert.equal(seen.sameHost.cookie, 'session=abc');
+  assert.equal(seen.downgrade.authorization, undefined);
+  assert.equal(seen.downgrade.cookie, undefined);
+});

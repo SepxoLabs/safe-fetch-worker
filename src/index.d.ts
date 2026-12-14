@@ -31,6 +31,7 @@ export class FetchFailure extends Error {
 export const ALLOWED_PORTS: Set<string>;
 export const DEFAULT_DOH: string;
 export const DEFAULT_USER_AGENT: string;
+export const SENSITIVE_HEADERS: Set<string>;
 
 export function blockedError(code: string): SsrfError;
 export function parseIPv4(s: string): number[] | null;
@@ -69,7 +70,7 @@ export interface GuardedFetchOptions {
   maxRedirects?: number;
   fetchImpl?: typeof fetch;
   dnsCache?: Map<string, Promise<string[]>>;
-  headers?: Record<string, string>;
+  headers?: Record<string, string> | Headers | [string, string][];
   signal?: AbortSignal;
   noFollow?: boolean;
   userAgent?: string;

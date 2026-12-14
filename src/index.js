@@ -21,6 +21,7 @@ export {
 export {
   FetchFailure,
   DEFAULT_USER_AGENT,
+  SENSITIVE_HEADERS,
   guardedFetch,
   readCapped,
 } from './fetcher.js';
